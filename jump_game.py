@@ -15,7 +15,8 @@ screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Мяу-Платформер")
 
 # --- ФУНКЦИИ ДЛЯ РАБОТЫ С РЕЙТИНГОМ ---
-RATINGS_FILE = r'C:\Users\nraet\Projects\jump_game\ratings.json'
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+RATINGS_FILE = os.path.join(BASE_DIR, 'ratings.json')
 
 def load_ratings():
     """Загружает рейтинг из файла"""
@@ -23,7 +24,7 @@ def load_ratings():
         try:
             with open(RATINGS_FILE, 'r', encoding='utf-8') as f:
                 return json.load(f)
-        except:
+        except Exception:
             return []
     return []
 
@@ -63,7 +64,7 @@ def save_rating(name, coins, level):
     try:
         with open(RATINGS_FILE, 'w', encoding='utf-8') as f:
             json.dump(ratings, f, ensure_ascii=False, indent=2)
-    except:
+    except Exception:
         pass
 
 def get_top_ratings(limit=5):
@@ -83,13 +84,11 @@ RED      = (255, 50, 50)
 BLACK    = (0, 0, 0)
 
 # --- ПУТИ К РЕСУРСАМ ---
-RESOURCES_PATH = r'C:\Users\nraet\Projects\jump_game'
-
 ASSETS_PATH = {
-    'music': f'{RESOURCES_PATH}\\music.mp3',
-    'player_image': f'{RESOURCES_PATH}\\player.png',
-    'meow_sound': f'{RESOURCES_PATH}\\meow.wav',
-    'cat_head': f'{RESOURCES_PATH}\\cat_head.png',
+    'music': os.path.join(BASE_DIR, 'music.mp3'),
+    'player_image': os.path.join(BASE_DIR, 'player.png'),
+    'meow_sound': os.path.join(BASE_DIR, 'meow.wav'),
+    'cat_head': os.path.join(BASE_DIR, 'cat_head.png'),
 }
 
 # --- ЗАГРУЗКА РЕСУРСОВ ---
@@ -99,7 +98,7 @@ try:
     pygame.mixer.music.load(ASSETS_PATH['music'])
     pygame.mixer.music.set_volume(0.2)
     pygame.mixer.music.play(-1)
-except:
+except Exception:
     print("Предупреждение: music.mp3 не найден.")
 
 # Игрок и звуки
@@ -107,7 +106,7 @@ try:
     player_image = pygame.image.load(ASSETS_PATH['player_image']).convert_alpha()
     player_image = pygame.transform.scale(player_image, (50, 50))
     meow_sound = pygame.mixer.Sound(ASSETS_PATH['meow_sound'])
-except:
+except Exception:
     # Если файлов нет, создаем заплатку
     player_image = pygame.Surface((50, 50))
     player_image.fill((50, 150, 255))
@@ -118,7 +117,7 @@ except:
 try:
     cat_head_image = pygame.image.load(ASSETS_PATH['cat_head']).convert_alpha()
     cat_head_image = pygame.transform.scale(cat_head_image, (30, 30))
-except:
+except Exception:
     cat_head_image = None
     print("Предупреждение: cat_head.png не найден.")
 
@@ -286,7 +285,6 @@ while difficulty_selection_active:
     shine_rect = pygame.Rect(easy_rect.x + 10, easy_rect.y + 5, easy_rect.width - 20, 10)
     pygame.draw.rect(screen, (150, 255, 150), shine_rect, border_radius=8)
     easy_text1 = font_difficulty.render("Легкий", True, BLACK)
-    easy_text2 = font_difficulty.render("Гравитация: 0.5", True, BLACK)
     screen.blit(easy_text1, (easy_rect.x + (easy_rect.width - easy_text1.get_width()) // 2, easy_rect.y + 15))
     
     # Кнопка Сложный
@@ -302,7 +300,6 @@ while difficulty_selection_active:
     shine_rect = pygame.Rect(normal_rect.x + 10, normal_rect.y + 5, normal_rect.width - 20, 10)
     pygame.draw.rect(screen, (255, 255, 180), shine_rect, border_radius=8)
     normal_text1 = font_difficulty.render("Сложный", True, BLACK)
-    normal_text2 = font_difficulty.render("Гравитация: 0.8", True, BLACK)
     screen.blit(normal_text1, (normal_rect.x + (normal_rect.width - normal_text1.get_width()) // 2, normal_rect.y + 15))
     
     # Кнопка Супер профи
@@ -565,6 +562,7 @@ camera_x = 0
 game_won = False
 on_ground = False
 victory_time = None  # Время начала победы для таймера
+last_meow_time = 0  # Для ограничения частоты звука "мяу" в победном танце
 
 # Создаем резервную копию монет для перезагрузки игры
 cat_coins_backup = [pygame.Rect(coin.x, coin.y, coin.width, coin.height) for coin in cat_coins]
@@ -618,12 +616,6 @@ if selected_level == 2:
         {'x': 10400, 'y': 90, 'width': 90, 'height': 45},
         {'x': 11100, 'y': 70, 'width': 105, 'height': 40},
     ])
-
-# Создаем резервную копию монет для перезагрузки игры
-cat_coins_backup = [pygame.Rect(coin.x, coin.y, coin.width, coin.height) for coin in cat_coins]
-
-# Счётчик собранных монет
-collected_coins = 0
 
 # --- ИГРОВОЙ ЦИКЛ ---
 clock = pygame.time.Clock()
@@ -680,7 +672,9 @@ while run:
         # Победный танец
         if on_ground:
             player_vel_y = -12
-            if meow_sound: meow_sound.play()
+            if meow_sound and pygame.time.get_ticks() - last_meow_time > 500:
+                meow_sound.play()
+                last_meow_time = pygame.time.get_ticks()
 
     # 2. Физика
     player_vel_y += gravity
@@ -925,6 +919,7 @@ while run:
                             collected_coins = 0
                             total_coins = 0
                             completed_levels = 0
+                            selected_level = 1
                         elif level2_rect.collidepoint(mouse_pos):
                             # Загружаем уровень 2
                             platforms, checkpoints_objects, finish_flag, trees, cat_coins = get_level_data(2)
@@ -938,8 +933,9 @@ while run:
                             checkpoint = [50, 400]
                             camera_x = 0
                             cat_coins_backup = [pygame.Rect(coin.x, coin.y, coin.width, coin.height) for coin in cat_coins]
-                            # НЕ сбрасываем collected_coins и total_coins - они передаются на второй уровень
+                            # total_coins передаётся на второй уровень, collected_coins начинает отсчёт заново
                             collected_coins = 0
+                            selected_level = 2
 
     pygame.display.flip()
     clock.tick(60)
